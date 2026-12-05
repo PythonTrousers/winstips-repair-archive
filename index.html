@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>WinSTIPS Vintage Electronics Repair Search</title>
+  <meta name="description" content="Search 221,206 public WinSTIPS vintage electronics repair tips for TV, VCR, projection/LCD/plasma, monitor, audio, and more.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b6e99'/%3E%3Cpath d='M16 20h32v6H16zm0 12h32v6H16zm0 12h20v6H16z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-status="loading">
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div>
+        <p class="eyebrow">WinSTIPS vintage electronics archive</p>
+        <h1>Vintage Electronics Repair Search</h1>
+        <p class="lede">
+          Full-text search across <strong>221,206</strong> public repair tips for TV,
+          VCR, projection/LCD/plasma, monitor, audio, camcorder, and vintage electronics.
+        </p>
+      </div>
+      <nav class="downloads" aria-label="Full archive downloads">
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/winstips_kdtv.csv">Download CSV <span>42.5 MB</span></a>
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/winstips_kdtv.sqlite">Download SQLite <span>81.9 MB</span></a>
+        <a href="https://archive.org/download/winstips-electronics-repair-archive" target="_blank" rel="noopener">Full archive item <span>bonus data</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <nav class="tabs" role="tablist" aria-label="Search datasets">
+      <button class="tab active" type="button" role="tab" data-tab="tips" aria-selected="true">Repair Tips</button>
+      <button class="tab" type="button" role="tab" data-tab="ecg" aria-selected="false">Part Cross-Ref (ECG)</button>
+      <button class="tab" type="button" role="tab" data-tab="sams" aria-selected="false">Sams Manuals</button>
+      <button class="tab" type="button" role="tab" data-tab="simto" aria-selected="false">Similar Models (SimTo)</button>
+    </nav>
+    <p id="tab-subtitle" class="tab-subtitle">221k TV, VCR, projection/LCD/plasma, monitor, audio, and vintage electronics fault symptoms &amp; fixes (KDTV)</p>
+
+    <form id="search-form" class="search-panel" role="search">
+      <div class="search-row">
+        <label class="search-box" for="q">
+          <span class="sr-only">Search repair tips</span>
+          <input id="q" name="q" type="search" autocomplete="off" spellcheck="false"
+                 placeholder="Search symptoms, fixes, models, notes…">
+        </label>
+        <button class="primary" type="submit">Search</button>
+      </div>
+      <div id="filter-row" class="filter-row">
+        <label>
+          <span>Brand</span>
+          <select id="brand" name="brand">
+            <option value="">All brands</option>
+          </select>
+        </label>
+        <label>
+          <span>Equipment type</span>
+          <select id="type" name="type">
+            <option value="">All types</option>
+          </select>
+        </label>
+        <button id="clear" class="ghost" type="button">Clear</button>
+      </div>
+    </form>
+    <p class="search-hint">Partial words and model/part numbers match automatically. Use “quotes” for an exact phrase.</p>
+
+    <div id="status" class="status" role="status" aria-live="polite">Loading search index…</div>
+    <div id="summary" class="summary"></div>
+    <section id="results" class="results" aria-label="Search results"></section>
+    <nav id="pager" class="pager" aria-label="Result pages" hidden>
+      <button id="prev" type="button">Previous</button>
+      <span id="page-label"></span>
+      <button id="next" type="button">Next</button>
+    </nav>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>
+        Public repair data only. Authorization tables and Access system tables are excluded.
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/README.md">README</a> ·
+        <a href="https://archive.org/download/winstips-electronics-repair-archive" target="_blank" rel="noopener">Full archive item</a>
+      </p>
+      <p class="archive-links">
+        Bonus downloads:
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/ecgname.csv">ECG names CSV</a> ·
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/ecgmain.csv">ECG cross-ref CSV</a> ·
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/samsindex.csv">Sams index CSV</a> ·
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/samsbrands.csv">Sams brands CSV</a> ·
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/pwrgrp.csv">SimTo power groups CSV</a> ·
+        <a href="https://archive.org/download/winstips-electronics-repair-archive/winstips_reference.sqlite">Reference SQLite</a>
+      </p>
+      <p class="small">Client-side search powered by SQLite FTS5 and sql.js-httpvfs.</p>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="wrap noscript">This search app needs JavaScript enabled.</div>
+  </noscript>
+
+  <script src="vendor/sql.js-httpvfs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
