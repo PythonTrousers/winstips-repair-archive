@@ -360,14 +360,29 @@ summary {
 .pager button:hover:not(:disabled) { border-color: var(--brand); }
 .pager span { color: var(--muted); font-size: 0.9rem; }
 
-.empty {
+.empty,
+.empty-prompt {
   background: var(--panel);
   border: 1px dashed #bcccdc;
   border-radius: 12px;
   padding: 26px;
-  text-align: center;
   color: var(--muted);
 }
+
+.empty { text-align: center; }
+.empty-prompt h2 { margin: 0 0 7px; color: var(--ink); font-size: 1.15rem; }
+.empty-prompt p { margin: 0; }
+.examples { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; font-size: 0.86rem; }
+.example {
+  border: 1px solid #b8e0f2;
+  border-radius: 999px;
+  background: #e6f6fb;
+  color: #075985;
+  padding: 5px 11px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.example:hover { background: #d3edf7; }
 
 .site-footer {
   border-top: 1px solid var(--line);

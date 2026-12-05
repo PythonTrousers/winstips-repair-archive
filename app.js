@@ -11,6 +11,9 @@
       source: "kdtv",
       filters: true,
       unit: "matching tips",
+      total: 221206,
+      emptyLabel: "repair tips",
+      examples: ["flyback", '"no power"', "27F53"],
     },
     ecg: {
       label: "Part Cross-Ref (ECG)",
@@ -19,6 +22,9 @@
       source: "ref",
       filters: false,
       unit: "matching ECG cross-refs",
+      total: 305760,
+      emptyLabel: "ECG cross-refs",
+      examples: ["2SC1815", "1N4007", "2SC"],
     },
     sams: {
       label: "Sams Manuals",
@@ -27,6 +33,9 @@
       source: "ref",
       filters: false,
       unit: "matching Sams entries",
+      total: 213257,
+      emptyLabel: "Sams entries",
+      examples: ["27F53", "CH61", "RCA"],
     },
     simto: {
       label: "Similar Models (SimTo)",
@@ -35,6 +44,9 @@
       source: "ref",
       filters: false,
       unit: "matching model groups",
+      total: 25223,
+      emptyLabel: "model groups",
+      examples: ["13A10", "KV-27", "SHARP"],
     },
   };
 
@@ -73,6 +85,16 @@
   };
 
   let debounceTimer = 0;
+  let requestSeq = 0;
+
+  function displayCount(value) {
+    return value >= 1001 ? "1,000+" : value.toLocaleString();
+  }
+
+  function pagesFor(total) {
+    const visible = total >= 1001 ? 1000 : total;
+    return Math.max(1, Math.ceil(visible / PAGE_SIZE));
+  }
 
   const money = new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -302,6 +324,47 @@
     return article;
   }
 
+  function renderEmptyPrompt(tab) {
+    const cfg = TABS[tab];
+    state.page = 1;
+    state.total = cfg.total;
+    state.pages = 1;
+    els.results.replaceChildren();
+
+    const panel = document.createElement("div");
+    panel.className = "empty-prompt";
+    const heading = document.createElement("h2");
+    heading.textContent = `Search ${cfg.label}`;
+    const copy = document.createElement("p");
+    copy.textContent = `${cfg.total.toLocaleString()} ${cfg.emptyLabel} available. Enter a part number, model, or symptom above, or try an example:`;
+    const examples = document.createElement("div");
+    examples.className = "examples";
+    const label = document.createElement("span");
+    label.textContent = "Examples:";
+    examples.append(label);
+    for (const example of cfg.examples) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "example";
+      button.textContent = example;
+      button.addEventListener("click", () => {
+        els.q.value = example;
+        state.page = 1;
+        runSearch();
+      });
+      examples.append(button);
+    }
+    panel.append(heading, copy, examples);
+    els.results.append(panel);
+
+    els.summary.textContent = `${cfg.total.toLocaleString()} ${cfg.emptyLabel} available`;
+    els.pager.hidden = true;
+    setStatus("");
+    document.body.dataset.total = String(cfg.total);
+    document.body.dataset.page = "1";
+    window.__WINSTIPS__ = { ready: true, tab, total: cfg.total, page: 1, q: "" };
+  }
+
   function formatTip(row) {
     const lines = [
       `${row.MANU || "Unknown brand"}${row.MODEL ? ` ${row.MODEL}` : ""}`,
@@ -349,10 +412,16 @@
     if (type) { where.push("k.TYPE = ?"); params.push(type); }
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const count = fts && !brand && !type
-      ? await state.kdtv.query("SELECT count(*) AS n FROM kdtv_fts WHERE kdtv_fts MATCH ?", [fts])
-      : await state.kdtv.query(`SELECT count(*) AS n FROM ${from} ${whereSql}`, params);
+      ? await state.kdtv.query(
+          "SELECT count(*) AS n FROM (SELECT 1 FROM kdtv_fts WHERE kdtv_fts MATCH ? LIMIT 1001)",
+          [fts]
+        )
+      : await state.kdtv.query(
+          `SELECT count(*) AS n FROM (SELECT 1 FROM ${from} ${whereSql} LIMIT 1001)`,
+          params
+        );
     const total = Number(count[0]?.n || 0);
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const pages = pagesFor(total);
     const page = Math.min(state.page, pages);
     const rows = await state.kdtv.query(
       `SELECT k.RecordID, k.FLAG, k.SN, k.TipSer, k.MANU, k.MODEL, k.TYPE,
@@ -367,56 +436,47 @@
 
   async function queryEcg(q) {
     const fts = buildFtsQuery(q);
-    if (q.trim() && !fts) return { total: 0, pages: 1, page: 1, rows: [] };
-    let countSql;
-    let rowSql;
-    let countParams;
-    let rowParams;
+    if (!q.trim()) return { total: 0, pages: 1, page: 1, rows: [] };
+    if (!fts) return { total: 0, pages: 1, page: 1, rows: [] };
 
-    if (fts) {
-      const cte = `
-        WITH matched AS (
-          SELECT m.rowid AS rid
-          FROM ecgmain_fts
-          JOIN ECGMAIN m ON m.rowid = ecgmain_fts.rowid
-          WHERE ecgmain_fts MATCH ?
-          UNION
-          SELECT m.rowid AS rid
-          FROM ecgname_fts
-          JOIN ECGNAME e ON e.ID = ecgname_fts.rowid
-          JOIN ECGMAIN m ON m.ECGName_ID = e.ID
-          WHERE ecgname_fts MATCH ?
-        )`;
-      countSql = `${cte} SELECT count(*) AS n FROM matched`;
-      countParams = [fts, fts];
-      rowSql = `${cte}
-        SELECT m.rowid AS ECGMainID, e.ID AS ECGNameID, e.ECG,
-               m.sub AS sub, m.CaseName_ID AS CaseName_ID,
-               m.ECGNote_ID AS ECGNote_ID, m.ECGDESC_ID AS ECGDESC_ID
-        FROM matched h
-        JOIN ECGMAIN m ON m.rowid = h.rid
-        JOIN ECGNAME e ON e.ID = m.ECGName_ID
-        ORDER BY m.rowid`;
-      rowParams = [fts, fts];
-    } else {
-      countSql = "SELECT count(*) AS n FROM ECGMAIN";
-      countParams = [];
-      rowSql = `
-        SELECT m.rowid AS ECGMainID, e.ID AS ECGNameID, e.ECG,
-               m.sub AS sub, m.CaseName_ID AS CaseName_ID,
-               m.ECGNote_ID AS ECGNote_ID, m.ECGDESC_ID AS ECGDESC_ID
-        FROM ECGMAIN m JOIN ECGNAME e ON e.ID = m.ECGName_ID
-        ORDER BY m.rowid`;
-      rowParams = [];
-    }
-
-    const count = await state.ref.query(countSql, countParams);
+    const cte = `
+      WITH matched AS (
+        SELECT rowid AS rid
+        FROM ecgmain_fts
+        WHERE ecgmain_fts MATCH ?
+        UNION
+        SELECT m.rowid AS rid
+        FROM ecgname_fts
+        JOIN ECGMAIN m ON m.ECGName_ID = ecgname_fts.rowid
+        WHERE ecgname_fts MATCH ?
+      )`;
+    const count = await state.ref.query(
+      `${cte} SELECT count(*) AS n FROM (SELECT 1 FROM matched LIMIT 1001)`,
+      [fts, fts]
+    );
     const total = Number(count[0]?.n || 0);
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const pages = pagesFor(total);
     const page = Math.min(state.page, pages);
+
+    // Fetch only the visible page of matching ECGMAIN rowids first.
+    const idRows = await state.ref.query(
+      `${cte} SELECT rid FROM matched LIMIT ? OFFSET ?`,
+      [fts, fts, PAGE_SIZE, (page - 1) * PAGE_SIZE]
+    );
+    const ids = idRows.map((row) => row.rid).filter((id) => id !== null && id !== undefined);
+    if (!ids.length) return { total, pages, page, rows: [] };
+
+    // Join the two detail tables only for the 20 visible rows.
+    const placeholders = ids.map(() => "?").join(",");
     const rows = await state.ref.query(
-      `${rowSql} LIMIT ? OFFSET ?`,
-      [...rowParams, PAGE_SIZE, (page - 1) * PAGE_SIZE]
+      `SELECT m.rowid AS ECGMainID, e.ID AS ECGNameID, e.ECG,
+              m.sub AS sub, m.CaseName_ID AS CaseName_ID,
+              m.ECGNote_ID AS ECGNote_ID, m.ECGDESC_ID AS ECGDESC_ID
+       FROM ECGMAIN m
+       LEFT JOIN ECGNAME e ON e.ID = m.ECGName_ID
+       WHERE m.rowid IN (${placeholders})
+       ORDER BY m.rowid`,
+      ids
     );
     return { total, pages, page, rows };
   }
@@ -432,10 +492,13 @@
     // Count from the FTS index alone; joining the wide table just to count
     // would make the browser fetch far more pages than necessary.
     const count = fts
-      ? await state.ref.query("SELECT count(*) AS n FROM samsindex_fts WHERE samsindex_fts MATCH ?", [fts])
-      : await state.ref.query('SELECT count(*) AS n FROM "dbo_2001Index"');
+      ? await state.ref.query(
+          "SELECT count(*) AS n FROM (SELECT 1 FROM samsindex_fts WHERE samsindex_fts MATCH ? LIMIT 1001)",
+          [fts]
+        )
+      : await state.ref.query('SELECT count(*) AS n FROM (SELECT 1 FROM "dbo_2001Index" LIMIT 1001)');
     const total = Number(count[0]?.n || 0);
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const pages = pagesFor(total);
     const page = Math.min(state.page, pages);
     const rows = await state.ref.query(
       `SELECT d.ID, d.SamsID, d.Brand, d.Model, d.Comment,
@@ -458,10 +521,13 @@
     const whereSql = fts ? "WHERE pwrgrp_fts MATCH ?" : "";
     const params = fts ? [fts] : [];
     const count = fts
-      ? await state.ref.query("SELECT count(*) AS n FROM pwrgrp_fts WHERE pwrgrp_fts MATCH ?", [fts])
-      : await state.ref.query("SELECT count(*) AS n FROM PwrGrp");
+      ? await state.ref.query(
+          "SELECT count(*) AS n FROM (SELECT 1 FROM pwrgrp_fts WHERE pwrgrp_fts MATCH ? LIMIT 1001)",
+          [fts]
+        )
+      : await state.ref.query("SELECT count(*) AS n FROM (SELECT 1 FROM PwrGrp LIMIT 1001)");
     const total = Number(count[0]?.n || 0);
-    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const pages = pagesFor(total);
     const page = Math.min(state.page, pages);
     const rows = await state.ref.query(
       `SELECT p.grpRoot, p.grpMANU, p.grpMOD, p.grpTYPE
@@ -583,57 +649,75 @@
   }
 
   async function runSearch({ updateHistory = true } = {}) {
-    if (state.busy || !state.kdtv) return;
-    const cfg = activeConfig();
+    if (!state.kdtv) return;
+    const request = ++requestSeq;
+    const tab = state.tab;
+    const cfg = TABS[tab];
     const filters = currentFilters();
     state.q = filters.q;
     state.brand = filters.brand;
     state.type = filters.type;
 
+    if (!filters.q) {
+      setBusy(false);
+      renderEmptyPrompt(tab);
+      if (updateHistory) writeUrl();
+      return;
+    }
+
     setBusy(true);
-    setStatus(filters.q ? `Searching for “${filters.q}”…` : "Loading entries…");
+    setStatus(`Searching for “${filters.q}”…`);
     try {
-      if (cfg.source === "ref" && !state.ref) await ensureRef();
+      if (cfg.source === "ref" && !state.ref) {
+        setStatus("Loading reference data…");
+        await ensureRef();
+      }
+      if (request !== requestSeq || state.tab !== tab) return;
+
       let result;
-      if (state.tab === "tips") result = await queryTips(filters.q, filters.brand, filters.type);
-      else if (state.tab === "ecg") result = await queryEcg(filters.q);
-      else if (state.tab === "sams") result = await querySams(filters.q);
+      if (tab === "tips") result = await queryTips(filters.q, filters.brand, filters.type);
+      else if (tab === "ecg") result = await queryEcg(filters.q);
+      else if (tab === "sams") result = await querySams(filters.q);
       else result = await querySimto(filters.q);
+
+      if (request !== requestSeq || state.tab !== tab) return;
 
       state.page = result.page;
       state.pages = result.pages;
       state.total = result.total;
-      renderResults(state.tab, result.rows);
+      renderResults(tab, result.rows);
       renderPager();
-      els.summary.textContent = `${state.total.toLocaleString()} ${cfg.unit}`;
+      els.summary.textContent = `${displayCount(state.total)} ${cfg.unit}`;
       setStatus(state.total ? "" : "No matches. Try fewer words or clear the filters.");
       document.body.dataset.total = String(state.total);
       document.body.dataset.page = String(state.page);
-      window.__WINSTIPS__ = { ready: true, tab: state.tab, total: state.total, page: state.page, q: filters.q };
+      window.__WINSTIPS__ = { ready: true, tab, total: state.total, page: state.page, q: filters.q };
       if (updateHistory) writeUrl();
     } catch (error) {
+      if (request !== requestSeq || state.tab !== tab) return;
       console.error(error);
       setStatus(`Search failed: ${error?.message || error}`, true);
       els.summary.textContent = "";
       els.results.replaceChildren();
     } finally {
-      setBusy(false);
-      renderPager();
+      if (request === requestSeq && state.tab === tab) {
+        setBusy(false);
+        renderPager();
+      }
     }
   }
 
   async function switchTab(tab) {
-    if (state.busy || !TABS[tab] || state.tab === tab) return;
+    if (!TABS[tab] || state.tab === tab) return;
     state.tab = tab;
     state.page = 1;
+    requestSeq += 1;
     applyTabUi();
-    if (TABS[tab].source === "ref" && !state.ref) {
-      try {
-        await ensureRef();
-      } catch (error) {
-        setStatus(`Could not load reference data: ${error?.message || error}`, true);
-        return;
-      }
+    if (!els.q.value.trim()) {
+      setBusy(false);
+      renderEmptyPrompt(tab);
+      writeUrl();
+      return;
     }
     await runSearch();
   }
@@ -673,11 +757,8 @@
     els.next.addEventListener("click", () => {
       if (state.page < state.pages) { state.page += 1; runSearch(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     });
-    window.addEventListener("popstate", async () => {
+    window.addEventListener("popstate", () => {
       readUrl();
-      if (activeConfig().source === "ref" && !state.ref) {
-        try { await ensureRef(); } catch { /* status handled by runSearch */ }
-      }
       runSearch({ updateHistory: false });
     });
   }
@@ -689,7 +770,6 @@
       state.kdtvWorker = kd.worker;
       await populateFilters();
       readUrl();
-      if (activeConfig().source === "ref") await ensureRef();
       bindTabs();
       bindSearch();
       setStatus("Search index ready.");

@@ -1,6 +1,6 @@
 {
   "serverMode": "chunked",
-  "requestChunkSize": 4096,
+  "requestChunkSize": 65536,
   "databaseLengthBytes": 85848064,
   "serverChunkSize": 10485760,
   "urlPrefix": "kdtv.sqlite3.",
