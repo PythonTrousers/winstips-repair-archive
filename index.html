@@ -50,6 +50,7 @@
                  placeholder="Search symptoms, fixes, models, notes…">
         </label>
         <button class="primary" type="submit">Search</button>
+        <button id="power-toggle" class="power-toggle" type="button" aria-expanded="false" aria-controls="power-panel">Power Search ▾</button>
       </div>
       <div id="filter-row" class="filter-row">
         <label>
@@ -64,13 +65,49 @@
             <option value="">All types</option>
           </select>
         </label>
+        <label>
+          <span>Model</span>
+          <select id="model" name="model" disabled>
+            <option value="">Select a manufacturer to browse models...</option>
+          </select>
+        </label>
         <button id="clear" class="ghost" type="button">Clear</button>
+      </div>
+
+      <div id="power-panel" class="power-panel" hidden>
+        <div class="power-heading">
+          <strong>Power Search</strong>
+          <span>Field-specific matching inside the repair index</span>
+        </div>
+        <div class="power-fields">
+          <label>
+            <span>Problem</span>
+            <input id="problem" name="problem" type="search" autocomplete="off" placeholder="e.g. no B+">
+          </label>
+          <label>
+            <span>Info</span>
+            <input id="info" name="info" type="search" autocomplete="off" placeholder="e.g. shutdown">
+          </label>
+          <label>
+            <span>Solution</span>
+            <input id="solution" name="solution" type="search" autocomplete="off" placeholder="e.g. R44">
+          </label>
+        </div>
+        <div class="power-actions">
+          <button id="power-clear" class="ghost" type="button">Clear filters</button>
+        </div>
       </div>
     </form>
     <p class="search-hint">Partial words and model/part numbers match automatically. Use “quotes” for an exact phrase.</p>
 
     <div id="status" class="status" role="status" aria-live="polite">Loading search index…</div>
-    <div id="summary" class="summary"></div>
+    <div class="results-bar">
+      <div id="summary" class="summary"></div>
+      <div id="view-toggle" class="view-toggle" role="group" aria-label="Repair tip result view">
+        <button class="view active" type="button" data-view="cards" aria-pressed="true">Cards</button>
+        <button class="view" type="button" data-view="list" aria-pressed="false">List</button>
+      </div>
+    </div>
     <section id="results" class="results" aria-label="Search results"></section>
     <nav id="pager" class="pager" aria-label="Result pages" hidden>
       <button id="prev" type="button">Previous</button>

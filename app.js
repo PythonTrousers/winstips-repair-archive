@@ -55,8 +55,17 @@
     q: document.getElementById("q"),
     brand: document.getElementById("brand"),
     type: document.getElementById("type"),
+    model: document.getElementById("model"),
     filterRow: document.getElementById("filter-row"),
     clear: document.getElementById("clear"),
+    powerToggle: document.getElementById("power-toggle"),
+    powerPanel: document.getElementById("power-panel"),
+    powerClear: document.getElementById("power-clear"),
+    problem: document.getElementById("problem"),
+    info: document.getElementById("info"),
+    solution: document.getElementById("solution"),
+    viewToggle: document.getElementById("view-toggle"),
+    viewButtons: [...document.querySelectorAll("[data-view]")],
     tabs: [...document.querySelectorAll(".tab")],
     subtitle: document.getElementById("tab-subtitle"),
     status: document.getElementById("status"),
@@ -73,19 +82,28 @@
     q: "",
     brand: "",
     type: "",
+    model: "",
+    problem: "",
+    info: "",
+    solution: "",
+    view: "cards",
     page: 1,
     total: 0,
     pages: 1,
     busy: false,
+    rows: [],
+    resultTab: "tips",
     kdtv: null,
     kdtvWorker: null,
     ref: null,
     refWorker: null,
     refPromise: null,
+    modelCache: new Map(),
   };
 
   let debounceTimer = 0;
   let requestSeq = 0;
+  let modelSeq = 0;
 
   function displayCount(value) {
     return value >= 1001 ? "1,000+" : value.toLocaleString();
@@ -177,7 +195,51 @@
       q: els.q.value.trim(),
       brand: els.brand.value,
       type: els.type.value,
+      model: els.model.value || state.model,
+      problem: els.problem.value.trim(),
+      info: els.info.value.trim(),
+      solution: els.solution.value.trim(),
     };
+  }
+
+  function hasTipFilters(filters = currentFilters()) {
+    return Boolean(
+      filters.brand || filters.type || filters.model ||
+      filters.problem || filters.info || filters.solution
+    );
+  }
+
+  function buildTipsFts(q, problem, info, solution) {
+    const parts = [];
+    const main = buildFtsQuery(q);
+    if (main) parts.push(main);
+    const problemQuery = buildFtsQuery(problem);
+    if (problemQuery) parts.push(`PROBLEM : (${problemQuery})`);
+    const infoQuery = buildFtsQuery(info);
+    if (infoQuery) parts.push(`INFO : (${infoQuery})`);
+    // The database column is FixALL; the UI labels it Solution.
+    const solutionQuery = buildFtsQuery(solution);
+    if (solutionQuery) parts.push(`FixALL : (${solutionQuery})`);
+    return parts.join(" AND ");
+  }
+
+  function setPowerOpen(open) {
+    els.powerPanel.hidden = !open;
+    els.powerToggle.setAttribute("aria-expanded", String(open));
+    els.powerToggle.textContent = open ? "Power Search ▴" : "Power Search ▾";
+  }
+
+  function setView(view) {
+    state.view = view === "list" ? "list" : "cards";
+    for (const button of els.viewButtons) {
+      const active = button.dataset.view === state.view;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+    if (state.resultTab === "tips" && state.rows.length) {
+      renderResults("tips", state.rows);
+    }
+    if (window.__WINSTIPS__) window.__WINSTIPS__.view = state.view;
   }
 
   function activeConfig() {
@@ -188,9 +250,24 @@
     const params = new URLSearchParams(window.location.search);
     const requestedTab = params.get("tab") || "tips";
     state.tab = TABS[requestedTab] ? requestedTab : "tips";
+    const tips = state.tab === "tips";
     els.q.value = params.get("q") || "";
-    els.brand.value = state.tab === "tips" ? (params.get("brand") || "") : "";
-    els.type.value = state.tab === "tips" ? (params.get("type") || "") : "";
+    els.brand.value = tips ? (params.get("brand") || "") : "";
+    els.type.value = tips ? (params.get("type") || "") : "";
+    state.model = tips && els.brand.value ? (params.get("model") || "") : "";
+    if (!tips || !els.brand.value) {
+      els.model.value = "";
+      resetModelSelect("Select a manufacturer to browse models...");
+    }
+    state.problem = tips ? (params.get("problem") || "") : "";
+    state.info = tips ? (params.get("info") || "") : "";
+    state.solution = tips ? (params.get("solution") || "") : "";
+    els.problem.value = state.problem;
+    els.info.value = state.info;
+    els.solution.value = state.solution;
+    state.view = params.get("view") === "list" ? "list" : "cards";
+    setView(state.view);
+    setPowerOpen(tips && Boolean(state.problem || state.info || state.solution));
     const page = Number.parseInt(params.get("page") || "1", 10);
     state.page = Number.isFinite(page) && page > 0 ? page : 1;
     applyTabUi();
@@ -201,8 +278,15 @@
     if (state.tab !== "tips") params.set("tab", state.tab);
     const f = currentFilters();
     if (f.q) params.set("q", f.q);
-    if (state.tab === "tips" && f.brand) params.set("brand", f.brand);
-    if (state.tab === "tips" && f.type) params.set("type", f.type);
+    if (state.tab === "tips") {
+      if (f.brand) params.set("brand", f.brand);
+      if (f.type) params.set("type", f.type);
+      if (f.model) params.set("model", f.model);
+      if (f.problem) params.set("problem", f.problem);
+      if (f.info) params.set("info", f.info);
+      if (f.solution) params.set("solution", f.solution);
+      if (state.view === "list") params.set("view", "list");
+    }
     if (state.page > 1) params.set("page", String(state.page));
     const query = params.toString();
     const next = `${window.location.pathname}${query ? `?${query}` : ""}`;
@@ -221,6 +305,11 @@
     els.subtitle.textContent = cfg.subtitle;
     els.q.placeholder = cfg.placeholder;
     els.filterRow.hidden = !cfg.filters;
+    els.powerToggle.hidden = !cfg.filters;
+    els.viewToggle.hidden = !cfg.filters;
+    if (!cfg.filters) {
+      setPowerOpen(false);
+    }
     document.body.dataset.tab = state.tab;
   }
 
@@ -270,6 +359,75 @@
     for (const row of types) els.type.append(option(row.TYPE, row.TYPE));
   }
 
+  function resetModelSelect(message) {
+    els.model.replaceChildren(option("", message));
+    els.model.disabled = true;
+    state.model = "";
+  }
+
+  async function loadModels({ selected = state.model || els.model.value || "" } = {}) {
+    const brand = els.brand.value;
+    const type = els.type.value;
+    const request = ++modelSeq;
+
+    if (!brand) {
+      resetModelSelect("Select a manufacturer to browse models...");
+      return;
+    }
+
+    const cacheKey = `${brand}\u0000${type}`;
+    let rows = state.modelCache.get(cacheKey);
+    try {
+      if (!rows) {
+        els.model.disabled = true;
+        els.model.replaceChildren(option("", "Loading models..."));
+        rows = type
+          ? await state.kdtv.query(
+              `SELECT MODEL, COUNT(*) AS cnt
+               FROM kdtv
+               WHERE MANU = ? AND TYPE = ?
+               GROUP BY MODEL
+               ORDER BY MODEL`,
+              [brand, type]
+            )
+          : await state.kdtv.query(
+              `SELECT MODEL, COUNT(*) AS cnt
+               FROM kdtv
+               WHERE MANU = ?
+               GROUP BY MODEL
+               ORDER BY MODEL`,
+              [brand]
+            );
+        if (request !== modelSeq || state.tab !== "tips") return;
+        state.modelCache.set(cacheKey, rows);
+      }
+      if (request !== modelSeq || state.tab !== "tips") return;
+
+      els.model.replaceChildren(option("", "All models"));
+      let found = false;
+      for (const row of rows) {
+        const value = String(row.MODEL ?? "");
+        const label = value.trim();
+        if (!label) continue;
+        els.model.append(option(value, `${label} (${Number(row.cnt || 0).toLocaleString()})`));
+        if (value === selected) found = true;
+      }
+      els.model.disabled = false;
+      if (selected && found) {
+        els.model.value = selected;
+        state.model = selected;
+      } else {
+        els.model.value = "";
+        state.model = "";
+      }
+    } catch (error) {
+      if (request !== modelSeq) return;
+      console.error(error);
+      resetModelSelect("Models could not be loaded");
+      setStatus(`Could not load models: ${error?.message || error}`, true);
+    }
+  }
+
   function makeBadge(text, className = "") {
     const badge = document.createElement("span");
     badge.className = `badge ${className}`.trim();
@@ -288,7 +446,7 @@
     return wrap;
   }
 
-  function makeArticle({ title, badges = [], problem, details = [], copyText }) {
+  function makeArticle({ title, badges = [], problem, details = [], copyValue }) {
     const article = document.createElement("article");
     article.className = "result";
     const top = document.createElement("div");
@@ -317,7 +475,7 @@
     copy.type = "button";
     copy.className = "copy";
     copy.textContent = "Copy";
-    copy.addEventListener("click", () => copyText(copyText, copy));
+    copy.addEventListener("click", () => copyText(copyValue, copy));
     actions.append(copy);
 
     article.append(top, problemText, detailsEl, actions);
@@ -329,7 +487,10 @@
     state.page = 1;
     state.total = cfg.total;
     state.pages = 1;
+    state.rows = [];
+    state.resultTab = tab;
     els.results.replaceChildren();
+    els.results.classList.remove("list-view");
 
     const panel = document.createElement("div");
     panel.className = "empty-prompt";
@@ -362,7 +523,7 @@
     setStatus("");
     document.body.dataset.total = String(cfg.total);
     document.body.dataset.page = "1";
-    window.__WINSTIPS__ = { ready: true, tab, total: cfg.total, page: 1, q: "" };
+    window.__WINSTIPS__ = { ready: true, tab, total: cfg.total, page: 1, q: "", view: state.view };
   }
 
   function formatTip(row) {
@@ -401,17 +562,20 @@
     }, 1800);
   }
 
-  async function queryTips(q, brand, type) {
-    const fts = buildFtsQuery(q);
-    if (q.trim() && !fts) return { total: 0, pages: 1, page: 1, rows: [] };
+  async function queryTips(q, brand, type, model, problem, info, solution) {
+    const fts = buildTipsFts(q, problem, info, solution);
+    if ((q.trim() || problem.trim() || info.trim() || solution.trim()) && !fts) {
+      return { total: 0, pages: 1, page: 1, rows: [] };
+    }
     const from = fts ? "kdtv_fts JOIN kdtv k ON k.RecordID = kdtv_fts.rowid" : "kdtv k";
     const where = [];
     const params = [];
     if (fts) { where.push("kdtv_fts MATCH ?"); params.push(fts); }
     if (brand) { where.push("k.MANU = ?"); params.push(brand); }
     if (type) { where.push("k.TYPE = ?"); params.push(type); }
+    if (model) { where.push("k.MODEL = ?"); params.push(model); }
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
-    const count = fts && !brand && !type
+    const count = fts && !brand && !type && !model
       ? await state.kdtv.query(
           "SELECT count(*) AS n FROM (SELECT 1 FROM kdtv_fts WHERE kdtv_fts MATCH ? LIMIT 1001)",
           [fts]
@@ -427,7 +591,7 @@
       `SELECT k.RecordID, k.FLAG, k.SN, k.TipSer, k.MANU, k.MODEL, k.TYPE,
               k.PROBLEM, k.FixALL, k.INFO
        FROM ${from} ${whereSql}
-       ${fts ? "ORDER BY kdtv_fts.rank" : "ORDER BY k.RecordID"}
+       ${fts ? "ORDER BY kdtv_fts.rank" : "ORDER BY k.MODEL, k.rowid"}
        LIMIT ? OFFSET ?`,
       [...params, PAGE_SIZE, (page - 1) * PAGE_SIZE]
     );
@@ -555,8 +719,68 @@
           ["Notes", row.INFO],
           ["Tip metadata", `RecordID ${row.RecordID}${row.TipSer ? ` · TipSer ${row.TipSer}` : ""}`],
         ],
-        copyText: formatTip(row),
+        copyValue: formatTip(row),
       }));
+    }
+  }
+
+  function renderTipsList(rows) {
+    for (const row of rows) {
+      const details = document.createElement("details");
+      details.className = "result list-result";
+
+      const summary = document.createElement("summary");
+      summary.className = "list-summary";
+      const brand = document.createElement("span");
+      brand.className = "list-brand";
+      brand.textContent = row.MANU || "Unknown brand";
+      const model = document.createElement("span");
+      model.className = "list-model";
+      model.textContent = row.MODEL || "—";
+      const type = document.createElement("span");
+      type.className = "list-type";
+      type.textContent = row.TYPE || "UNKNOWN";
+      const problem = document.createElement("span");
+      problem.className = "list-problem";
+      problem.textContent = row.PROBLEM || "No summary text.";
+      summary.append(brand, model, type, problem);
+
+      const body = document.createElement("div");
+      body.className = "list-details";
+      body.append(
+        detailSection("Problem", row.PROBLEM),
+        detailSection("Info", row.INFO),
+        detailSection("Fix / Solution", row.FixALL),
+        detailSection("Tip metadata", `RecordID ${row.RecordID}${row.TipSer ? ` · TipSer ${row.TipSer}` : ""}`)
+      );
+
+      const actions = document.createElement("div");
+      actions.className = "list-actions";
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "copy";
+      copy.textContent = "Copy";
+      copy.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        copyText(formatTip(row), copy);
+      });
+      const simto = document.createElement("button");
+      simto.type = "button";
+      simto.className = "check-simto";
+      simto.textContent = "Check SimTo";
+      simto.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        els.q.value = row.MODEL || "";
+        state.page = 1;
+        switchTab("simto");
+      });
+      actions.append(copy, simto);
+      body.append(actions);
+
+      details.append(summary, body);
+      els.results.append(details);
     }
   }
 
@@ -575,7 +799,7 @@
           ["Sub / cross-reference", row.sub],
           ["Linked IDs", `CaseName ${row.CaseName_ID} · ECGNote ${row.ECGNote_ID} · ECGDESC ${row.ECGDESC_ID}`],
         ],
-        copyText: `ECG ${row.ECG || "—"}\nCross-ref: ${row.sub || "—"}\nECGName ID: ${row.ECGNameID}\nECGMain ID: ${row.ECGMainID}`,
+        copyValue: `ECG ${row.ECG || "—"}\nCross-ref: ${row.sub || "—"}\nECGName ID: ${row.ECGNameID}\nECGMain ID: ${row.ECGMainID}`,
       }));
     }
   }
@@ -600,7 +824,7 @@
           ["Price 1", moneyFromAccess(row.Price1)],
           ["Flags", `PhotoFact ${row.PhotoFactFlag || "—"} · EFact ${row.EFactFlag || "—"} · CopyService ${row.CopyServiceFlag || "—"} · Book ${row.BookFlag || "—"}`],
         ],
-        copyText: `${title}\nSams folder: ${row.SamsID || "—"}\nComment: ${row.Comment || "—"}\nPrice: ${moneyFromAccess(row.Price)}`,
+        copyValue: `${title}\nSams folder: ${row.SamsID || "—"}\nComment: ${row.Comment || "—"}\nPrice: ${moneyFromAccess(row.Price)}`,
       }));
     }
   }
@@ -620,13 +844,14 @@
           ["Type", row.grpTYPE],
           ["Power group root", row.grpRoot],
         ],
-        copyText: `${row.grpMANU || "Unknown brand"} ${row.grpMOD || ""}\nType: ${row.grpTYPE || "—"}\nPower group: ${row.grpRoot || "—"}`,
+        copyValue: `${row.grpMANU || "Unknown brand"} ${row.grpMOD || ""}\nType: ${row.grpTYPE || "—"}\nPower group: ${row.grpRoot || "—"}`,
       }));
     }
   }
 
   function renderResults(tab, rows) {
     els.results.replaceChildren();
+    els.results.classList.toggle("list-view", tab === "tips" && state.view === "list");
     if (!rows.length) {
       const empty = document.createElement("div");
       empty.className = "empty";
@@ -634,8 +859,10 @@
       els.results.append(empty);
       return;
     }
-    if (tab === "tips") renderTips(rows);
-    else if (tab === "ecg") renderEcg(rows);
+    if (tab === "tips") {
+      if (state.view === "list") renderTipsList(rows);
+      else renderTips(rows);
+    } else if (tab === "ecg") renderEcg(rows);
     else if (tab === "sams") renderSams(rows);
     else renderSimto(rows);
   }
@@ -657,16 +884,22 @@
     state.q = filters.q;
     state.brand = filters.brand;
     state.type = filters.type;
+    state.model = filters.model;
+    state.problem = filters.problem;
+    state.info = filters.info;
+    state.solution = filters.solution;
 
-    if (!filters.q) {
+    if (!filters.q && (tab !== "tips" || !hasTipFilters(filters))) {
       setBusy(false);
+      state.rows = [];
+      state.resultTab = tab;
       renderEmptyPrompt(tab);
       if (updateHistory) writeUrl();
       return;
     }
 
     setBusy(true);
-    setStatus(`Searching for “${filters.q}”…`);
+    setStatus(filters.q ? `Searching for “${filters.q}”…` : "Loading matching tips…");
     try {
       if (cfg.source === "ref" && !state.ref) {
         setStatus("Loading reference data…");
@@ -675,7 +908,10 @@
       if (request !== requestSeq || state.tab !== tab) return;
 
       let result;
-      if (tab === "tips") result = await queryTips(filters.q, filters.brand, filters.type);
+      if (tab === "tips") result = await queryTips(
+        filters.q, filters.brand, filters.type, filters.model,
+        filters.problem, filters.info, filters.solution
+      );
       else if (tab === "ecg") result = await queryEcg(filters.q);
       else if (tab === "sams") result = await querySams(filters.q);
       else result = await querySimto(filters.q);
@@ -685,13 +921,20 @@
       state.page = result.page;
       state.pages = result.pages;
       state.total = result.total;
+      state.rows = result.rows;
+      state.resultTab = tab;
       renderResults(tab, result.rows);
       renderPager();
       els.summary.textContent = `${displayCount(state.total)} ${cfg.unit}`;
       setStatus(state.total ? "" : "No matches. Try fewer words or clear the filters.");
       document.body.dataset.total = String(state.total);
       document.body.dataset.page = String(state.page);
-      window.__WINSTIPS__ = { ready: true, tab, total: state.total, page: state.page, q: filters.q };
+      window.__WINSTIPS__ = {
+        ready: true, tab, total: state.total, page: state.page, q: filters.q,
+        brand: filters.brand, type: filters.type, model: filters.model,
+        problem: filters.problem, info: filters.info, solution: filters.solution,
+        view: state.view,
+      };
       if (updateHistory) writeUrl();
     } catch (error) {
       if (request !== requestSeq || state.tab !== tab) return;
@@ -713,7 +956,7 @@
     state.page = 1;
     requestSeq += 1;
     applyTabUi();
-    if (!els.q.value.trim()) {
+    if (!els.q.value.trim() && (tab !== "tips" || !hasTipFilters())) {
       setBusy(false);
       renderEmptyPrompt(tab);
       writeUrl();
@@ -728,27 +971,73 @@
     }
   }
 
+  function scheduleSearch() {
+    window.clearTimeout(debounceTimer);
+    debounceTimer = window.setTimeout(() => {
+      state.page = 1;
+      runSearch();
+    }, 300);
+  }
+
+  function clearAllFilters() {
+    els.q.value = "";
+    els.brand.value = "";
+    els.type.value = "";
+    els.problem.value = "";
+    els.info.value = "";
+    els.solution.value = "";
+    state.model = "";
+    resetModelSelect("Select a manufacturer to browse models...");
+    state.page = 1;
+    runSearch();
+  }
+
   function bindSearch() {
     els.form.addEventListener("submit", (event) => {
       event.preventDefault();
       state.page = 1;
       runSearch();
     });
-    els.q.addEventListener("input", () => {
-      window.clearTimeout(debounceTimer);
-      debounceTimer = window.setTimeout(() => {
-        state.page = 1;
-        runSearch();
-      }, 300);
+    els.q.addEventListener("input", scheduleSearch);
+    els.brand.addEventListener("change", async () => {
+      if (state.tab !== "tips") return;
+      state.page = 1;
+      state.model = "";
+      els.model.value = "";
+      runSearch();
+      await loadModels({ selected: "" });
     });
-    els.brand.addEventListener("change", () => { if (state.tab === "tips") { state.page = 1; runSearch(); } });
-    els.type.addEventListener("change", () => { if (state.tab === "tips") { state.page = 1; runSearch(); } });
-    els.clear.addEventListener("click", () => {
-      els.q.value = "";
-      els.brand.value = "";
-      els.type.value = "";
+    els.type.addEventListener("change", async () => {
+      if (state.tab !== "tips") return;
+      state.page = 1;
+      if (els.brand.value) await loadModels({ selected: els.model.value || state.model });
+      else resetModelSelect("Select a manufacturer to browse models...");
+      runSearch();
+    });
+    els.model.addEventListener("change", () => {
+      if (state.tab !== "tips") return;
+      state.model = els.model.value;
       state.page = 1;
       runSearch();
+    });
+    for (const input of [els.problem, els.info, els.solution]) {
+      input.addEventListener("input", scheduleSearch);
+    }
+    els.powerToggle.addEventListener("click", () => {
+      setPowerOpen(els.powerPanel.hidden);
+    });
+    els.powerClear.addEventListener("click", () => {
+      clearAllFilters();
+      els.q.focus();
+    });
+    for (const button of els.viewButtons) {
+      button.addEventListener("click", () => {
+        setView(button.dataset.view);
+        writeUrl();
+      });
+    }
+    els.clear.addEventListener("click", () => {
+      clearAllFilters();
       els.q.focus();
     });
     els.prev.addEventListener("click", () => {
@@ -757,8 +1046,9 @@
     els.next.addEventListener("click", () => {
       if (state.page < state.pages) { state.page += 1; runSearch(); window.scrollTo({ top: 0, behavior: "smooth" }); }
     });
-    window.addEventListener("popstate", () => {
+    window.addEventListener("popstate", async () => {
       readUrl();
+      if (state.tab === "tips" && els.brand.value) await loadModels({ selected: state.model });
       runSearch({ updateHistory: false });
     });
   }
@@ -770,6 +1060,9 @@
       state.kdtvWorker = kd.worker;
       await populateFilters();
       readUrl();
+      if (state.tab === "tips" && els.brand.value) {
+        await loadModels({ selected: state.model });
+      }
       bindTabs();
       bindSearch();
       setStatus("Search index ready.");
@@ -783,3 +1076,4 @@
 
   init();
 })();
+
