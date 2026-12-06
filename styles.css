@@ -61,6 +61,16 @@ h1 {
   letter-spacing: -0.03em;
 }
 
+.header-credit {
+  margin: 10px 0 0;
+  max-width: 74ch;
+  color: #c9e7f3;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.header-credit a { color: #fff; text-underline-offset: 2px; }
+
 .lede {
   margin: 12px 0 0;
   max-width: 62ch;
@@ -391,6 +401,32 @@ summary {
   font-size: 0.86rem;
 }
 
+.attribution-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 32px;
+  padding-bottom: 18px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.attribution h2 {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.attribution p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+
+.attribution a { color: var(--brand-dark); }
+
 .footer-inner { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .site-footer p { margin: 0; }
 .archive-links { flex-basis: 100%; line-height: 1.8; }
@@ -405,6 +441,7 @@ summary {
   .primary { height: 47px; }
   .filter-row label { min-width: 100%; }
   .ghost { width: 100%; }
+  .attribution-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
