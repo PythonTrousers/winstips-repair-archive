@@ -146,6 +146,7 @@ main { padding: 24px 0 40px; }
 
 .search-row {
   display: flex;
+  align-items: flex-end;
   gap: 10px;
 }
 
@@ -739,7 +740,7 @@ summary {
   .header-inner { align-items: flex-start; flex-direction: column; }
   .downloads { width: 100%; flex-direction: row; flex-wrap: wrap; }
   .downloads a { flex: 1; min-width: 150px; }
-  .search-row { flex-direction: column; }
+  .search-row { flex-direction: column; align-items: stretch; }
   .power-toggle { width: 100%; height: 47px; }
   .filter-row label { min-width: 100%; }
   .filter-field { min-width: 100%; }
