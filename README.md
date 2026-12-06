@@ -32,9 +32,10 @@ This repository holds the static web frontend deployed to GitHub Pages:
 * `db/` — Pre-indexed, 10 MiB-chunked SQLite databases (`kdtv_v2.sqlite3.*` and lazy-loaded `ref_v2.sqlite3.*`) plus `sql.js-httpvfs` configuration files.
 * `.nojekyll` — Tells GitHub Pages to serve all static assets directly without Jekyll processing.
 
-Static assets are versioned with `?v=20261205`, and database chunks use the
-`_v2` filename prefix so browsers and the GitHub Pages CDN cannot combine stale
-cached range responses with a newer database.
+`styles.css` and `app.js` use `?v=20261205b`; database configs use
+`?v=20261205`. Database chunks use the `_v2` filename prefix so browsers and the
+GitHub Pages CDN cannot combine stale cached range responses with a newer
+database.
 
 If you want the full, unchunked **UTF-8 CSV** and **SQLite** databases (with verified `SHA256SUMS`) for offline use, grab them from the **[Internet Archive mirror](https://archive.org/details/winstips-electronics-repair-archive)**.
 

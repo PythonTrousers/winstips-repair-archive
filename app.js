@@ -78,6 +78,13 @@
     pageLabel: document.getElementById("page-label"),
   };
 
+  const comboInstances = [];
+  const combos = {
+    brand: createCombo("brand", "All brands"),
+    type: createCombo("type", "All types"),
+    model: createCombo("model", "All models", "Select a manufacturer to browse models..."),
+  };
+
   const state = {
     tab: "tips",
     q: "",
@@ -268,12 +275,15 @@
     state.tab = TABS[requestedTab] ? requestedTab : "tips";
     const tips = state.tab === "tips";
     els.q.value = params.get("q") || "";
-    els.brand.value = tips ? (params.get("brand") || "") : "";
-    els.type.value = tips ? (params.get("type") || "") : "";
-    state.model = tips && els.brand.value ? (params.get("model") || "") : "";
-    if (!tips || !els.brand.value) {
-      els.model.value = "";
+    const brandValue = tips ? (params.get("brand") || "") : "";
+    const typeValue = tips ? (params.get("type") || "") : "";
+    combos.brand.setValue(brandValue);
+    combos.type.setValue(typeValue);
+    state.model = tips && brandValue ? (params.get("model") || "") : "";
+    if (!tips || !brandValue) {
       resetModelSelect("Select a manufacturer to browse models...");
+    } else {
+      combos.model.setValue(state.model);
     }
     state.problem = tips ? (params.get("problem") || "") : "";
     state.info = tips ? (params.get("info") || "") : "";
@@ -368,17 +378,241 @@
     const brands = await state.kdtv.query(
       "SELECT DISTINCT MANU FROM kdtv WHERE MANU <> '' ORDER BY MANU COLLATE NOCASE"
     );
-    for (const row of brands) els.brand.append(option(row.MANU, row.MANU));
+    combos.brand.setOptions([
+      { value: "", label: "All brands" },
+      ...brands.map((row) => ({ value: row.MANU, label: row.MANU })),
+    ]);
     const types = await state.kdtv.query(
       "SELECT DISTINCT TYPE FROM kdtv WHERE TYPE <> '' ORDER BY TYPE COLLATE NOCASE"
     );
-    for (const row of types) els.type.append(option(row.TYPE, row.TYPE));
+    combos.type.setOptions([
+      { value: "", label: "All types" },
+      ...types.map((row) => ({ value: row.TYPE, label: row.TYPE })),
+    ]);
+  }
+
+  function createCombo(id, allLabel, placeholder = allLabel) {
+    const root = document.getElementById(`${id}-combo`);
+    const button = document.getElementById(`${id}-button`);
+    const valueEl = document.getElementById(`${id}-value`);
+    const popover = document.getElementById(`${id}-popover`);
+    const search = document.getElementById(`${id}-search`);
+    const optionsEl = document.getElementById(`${id}-options`);
+    const hint = document.getElementById(`${id}-hint`);
+    const hidden = document.getElementById(id);
+    let items = [{ value: "", label: allLabel }];
+    let disabled = button.disabled;
+    let isOpen = false;
+    let active = -1;
+    let rendered = [];
+    let placeholderText = placeholder;
+
+    const combo = {
+      get value() { return hidden.value; },
+      set value(value) { setValue(value); },
+      get disabled() { return disabled; },
+      set disabled(value) { setDisabled(value); },
+      setOptions,
+      setValue,
+      setDisabled,
+      setPlaceholder(text) {
+        placeholderText = text;
+        updateButton();
+      },
+      focus() { button.focus(); },
+      close,
+    };
+    comboInstances.push(combo);
+
+    function currentItem() {
+      return items.find((item) => item.value === hidden.value);
+    }
+
+    function updateButton() {
+      if (disabled) {
+        valueEl.textContent = placeholderText;
+        return;
+      }
+      const item = currentItem();
+      valueEl.textContent = item ? item.label : (hidden.value || allLabel);
+    }
+
+    function setValue(value) {
+      hidden.value = value == null ? "" : String(value);
+      updateButton();
+    }
+
+    function setDisabled(value) {
+      disabled = Boolean(value);
+      button.disabled = disabled;
+      if (disabled) close();
+      updateButton();
+    }
+
+    function setOptions(nextItems, { selected = hidden.value } = {}) {
+      const source = Array.isArray(nextItems) ? nextItems.slice() : [];
+      if (!source.some((item) => item.value === "")) {
+        source.unshift({ value: "", label: allLabel });
+      }
+      items = source;
+      const allowed = items.some((item) => item.value === selected);
+      hidden.value = allowed ? selected : "";
+      updateButton();
+      if (isOpen) render();
+    }
+
+    function close() {
+      if (!isOpen) return;
+      isOpen = false;
+      popover.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+      search.value = "";
+      active = -1;
+      rendered = [];
+      optionsEl.replaceChildren();
+      hint.hidden = true;
+    }
+
+    function open() {
+      if (disabled || isOpen) return;
+      for (const other of comboInstances) {
+        if (other !== combo) other.close();
+      }
+      isOpen = true;
+      popover.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      search.value = "";
+      active = -1;
+      render();
+      window.requestAnimationFrame(() => search.focus());
+    }
+
+    function setActive(index) {
+      if (!rendered.length) {
+        active = -1;
+        return;
+      }
+      active = Math.max(0, Math.min(index, rendered.length - 1));
+      for (let i = 0; i < rendered.length; i += 1) {
+        const item = rendered[i];
+        item.el.classList.toggle("active", i === active);
+        item.el.setAttribute("aria-selected", String(i === active));
+      }
+      search.setAttribute("aria-activedescendant", rendered[active].el.id);
+      rendered[active].el.scrollIntoView({ block: "nearest" });
+    }
+
+    function select(value) {
+      setValue(value);
+      close();
+      button.focus();
+      hidden.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function makeOption(item, extraClass = "") {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = `combo-option ${extraClass}`.trim();
+      el.textContent = item.label;
+      el.dataset.value = item.value;
+      el.setAttribute("role", "option");
+      el.setAttribute("aria-selected", String(item.value === hidden.value));
+      el.addEventListener("click", () => select(item.value));
+      return el;
+    }
+
+    function render() {
+      const query = search.value.trim().toLocaleLowerCase();
+      const allItem = items.find((item) => item.value === "") || { value: "", label: allLabel };
+      let matches = items.filter((item) => item.value !== "");
+      if (query) {
+        matches = matches.filter((item) => {
+          const label = item.label.toLocaleLowerCase();
+          return label.includes(query) || item.value.toLocaleLowerCase().includes(query);
+        });
+        matches.sort((a, b) => {
+          const aStart = a.label.toLocaleLowerCase().startsWith(query) ? 0 : 1;
+          const bStart = b.label.toLocaleLowerCase().startsWith(query) ? 0 : 1;
+          return aStart - bStart;
+        });
+      }
+
+      const total = matches.length;
+      const visible = matches.slice(0, 200);
+      optionsEl.replaceChildren();
+      const allEl = makeOption(allItem, "all");
+      optionsEl.append(allEl);
+      rendered = [{ value: allItem.value, label: allItem.label, el: allEl }];
+      for (const item of visible) {
+        const el = makeOption(item);
+        optionsEl.append(el);
+        rendered.push({ value: item.value, label: item.label, el });
+      }
+      rendered.forEach((item, index) => { item.el.id = `${id}-option-${index}`; });
+      hint.hidden = total <= 200;
+      hint.textContent = total > 200
+        ? `Showing 200 of ${total.toLocaleString()} — type to narrow`
+        : "";
+      search.removeAttribute("aria-activedescendant");
+      active = -1;
+    }
+
+    function moveActive(delta) {
+      if (!isOpen) return;
+      if (!rendered.length) return;
+      if (active < 0) {
+        setActive(delta > 0 ? 0 : rendered.length - 1);
+      } else {
+        setActive(active + delta);
+      }
+    }
+
+    button.addEventListener("click", () => {
+      if (isOpen) close();
+      else open();
+    });
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      } else if (event.key === "Escape") {
+        close();
+      }
+    });
+    search.addEventListener("input", render);
+    search.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        moveActive(1);
+      } else if (event.key === "ArrowUp") {
+        event.preventDefault();
+        moveActive(-1);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (active >= 0) {
+          select(rendered[active].value);
+        } else if (rendered.length > 1 && search.value.trim()) {
+          select(rendered[1].value);
+        } else if (rendered.length) {
+          select(rendered[0].value);
+        }
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        button.focus();
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (isOpen && !root.contains(event.target)) close();
+    });
+    return combo;
   }
 
   function resetModelSelect(message) {
-    els.model.replaceChildren(option("", message));
-    els.model.disabled = true;
     state.model = "";
+    combos.model.setPlaceholder(message);
+    combos.model.setOptions([{ value: "", label: message }], { selected: "" });
+    combos.model.setDisabled(true);
   }
 
   async function loadModels({ selected = state.model || els.model.value || "" } = {}) {
@@ -395,8 +629,9 @@
     let rows = state.modelCache.get(cacheKey);
     try {
       if (!rows) {
-        els.model.disabled = true;
-        els.model.replaceChildren(option("", "Loading models..."));
+        combos.model.setPlaceholder("Loading models...");
+        combos.model.setOptions([{ value: "", label: "Loading models..." }], { selected: "" });
+        combos.model.setDisabled(true);
         rows = type
           ? await state.kdtv.query(
               `SELECT MODEL, COUNT(*) AS cnt
@@ -419,23 +654,17 @@
       }
       if (request !== modelSeq || state.tab !== "tips") return;
 
-      els.model.replaceChildren(option("", "All models"));
-      let found = false;
+      const options = [{ value: "", label: "All models" }];
       for (const row of rows) {
         const value = String(row.MODEL ?? "");
         const label = value.trim();
         if (!label) continue;
-        els.model.append(option(value, `${label} (${Number(row.cnt || 0).toLocaleString()})`));
-        if (value === selected) found = true;
+        options.push({ value, label: `${label} (${Number(row.cnt || 0).toLocaleString()})` });
       }
-      els.model.disabled = false;
-      if (selected && found) {
-        els.model.value = selected;
-        state.model = selected;
-      } else {
-        els.model.value = "";
-        state.model = "";
-      }
+      combos.model.setPlaceholder("Select a manufacturer to browse models...");
+      combos.model.setOptions(options, { selected });
+      combos.model.setDisabled(false);
+      state.model = combos.model.value;
     } catch (error) {
       if (request !== modelSeq) return;
       console.error(error);
@@ -998,15 +1227,18 @@
     }, 300);
   }
 
-  function clearAllFilters() {
-    els.q.value = "";
-    els.brand.value = "";
-    els.type.value = "";
+  function clearDropdownFilters() {
+    combos.brand.setValue("");
+    combos.type.setValue("");
+    resetModelSelect("Select a manufacturer to browse models...");
+    state.page = 1;
+    runSearch();
+  }
+
+  function clearPowerSearch() {
     els.problem.value = "";
     els.info.value = "";
     els.solution.value = "";
-    state.model = "";
-    resetModelSelect("Select a manufacturer to browse models...");
     state.page = 1;
     runSearch();
   }
@@ -1046,8 +1278,8 @@
       setPowerOpen(els.powerPanel.hidden);
     });
     els.powerClear.addEventListener("click", () => {
-      clearAllFilters();
-      els.q.focus();
+      clearPowerSearch();
+      els.problem.focus();
     });
     for (const button of els.viewButtons) {
       button.addEventListener("click", () => {
@@ -1056,8 +1288,8 @@
       });
     }
     els.clear.addEventListener("click", () => {
-      clearAllFilters();
-      els.q.focus();
+      clearDropdownFilters();
+      combos.brand.focus();
     });
     els.prev.addEventListener("click", () => {
       if (state.page > 1) { state.page -= 1; runSearch(); window.scrollTo({ top: 0, behavior: "smooth" }); }

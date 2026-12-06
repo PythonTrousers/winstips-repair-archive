@@ -7,7 +7,7 @@
   <title>WinSTIPS Vintage Electronics Repair Search</title>
   <meta name="description" content="Search 221,206 archived WinSTIPS vintage electronics repair tips for TV, VCR, projection/LCD/plasma, monitor, audio, and more.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b6e99'/%3E%3Cpath d='M16 20h32v6H16zm0 12h32v6H16zm0 12h20v6H16z' fill='white'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=20261205">
+  <link rel="stylesheet" href="styles.css?v=20261205b">
 </head>
 <body data-status="loading">
   <header class="site-header">
@@ -53,25 +53,52 @@
         <button id="power-toggle" class="power-toggle" type="button" aria-expanded="false" aria-controls="power-panel">Power Search ▾</button>
       </div>
       <div id="filter-row" class="filter-row">
-        <label>
-          <span>Brand</span>
-          <select id="brand" name="brand">
-            <option value="">All brands</option>
-          </select>
-        </label>
-        <label>
-          <span>Equipment type</span>
-          <select id="type" name="type">
-            <option value="">All types</option>
-          </select>
-        </label>
-        <label>
-          <span>Model</span>
-          <select id="model" name="model" disabled>
-            <option value="">Select a manufacturer to browse models...</option>
-          </select>
-        </label>
-        <button id="clear" class="ghost" type="button">Clear</button>
+        <div class="filter-field">
+          <span id="brand-label" class="filter-label">Brand</span>
+          <div id="brand-combo" class="combo">
+            <button id="brand-button" class="combo-button" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="brand-popover" aria-labelledby="brand-label brand-value">
+              <span id="brand-value" class="combo-value">All brands</span>
+              <span class="combo-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <div id="brand-popover" class="combo-popover" hidden>
+              <input id="brand-search" class="combo-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search brands…" aria-label="Search brands">
+              <div id="brand-options" class="combo-options" role="listbox" aria-labelledby="brand-label"></div>
+              <p id="brand-hint" class="combo-hint" hidden></p>
+            </div>
+            <input id="brand" name="brand" type="hidden" value="">
+          </div>
+        </div>
+        <div class="filter-field">
+          <span id="type-label" class="filter-label">Equipment type</span>
+          <div id="type-combo" class="combo">
+            <button id="type-button" class="combo-button" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="type-popover" aria-labelledby="type-label type-value">
+              <span id="type-value" class="combo-value">All types</span>
+              <span class="combo-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <div id="type-popover" class="combo-popover" hidden>
+              <input id="type-search" class="combo-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search types…" aria-label="Search equipment types">
+              <div id="type-options" class="combo-options" role="listbox" aria-labelledby="type-label"></div>
+              <p id="type-hint" class="combo-hint" hidden></p>
+            </div>
+            <input id="type" name="type" type="hidden" value="">
+          </div>
+        </div>
+        <div class="filter-field">
+          <span id="model-label" class="filter-label">Model</span>
+          <div id="model-combo" class="combo">
+            <button id="model-button" class="combo-button" type="button" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-popover" aria-labelledby="model-label model-value" disabled>
+              <span id="model-value" class="combo-value">Select a manufacturer to browse models...</span>
+              <span class="combo-chevron" aria-hidden="true">⌄</span>
+            </button>
+            <div id="model-popover" class="combo-popover" hidden>
+              <input id="model-search" class="combo-search" type="search" autocomplete="off" spellcheck="false" placeholder="Search models…" aria-label="Search models">
+              <div id="model-options" class="combo-options" role="listbox" aria-labelledby="model-label"></div>
+              <p id="model-hint" class="combo-hint" hidden></p>
+            </div>
+            <input id="model" name="model" type="hidden" value="">
+          </div>
+        </div>
+        <button id="clear" class="ghost" type="button">Clear filters</button>
       </div>
 
       <div id="power-panel" class="power-panel" hidden>
@@ -94,7 +121,7 @@
           </label>
         </div>
         <div class="power-actions">
-          <button id="power-clear" class="ghost" type="button">Clear filters</button>
+          <button id="power-clear" class="ghost" type="button">Clear Power Search</button>
         </div>
       </div>
     </form>
@@ -184,6 +211,6 @@
   </noscript>
 
   <script src="vendor/sql.js-httpvfs.js"></script>
-  <script src="app.js?v=20261205"></script>
+  <script src="app.js?v=20261205b"></script>
 </body>
 </html>
