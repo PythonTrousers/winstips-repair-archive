@@ -2,7 +2,7 @@
   "use strict";
 
   const PAGE_SIZE = 20;
-  const ASSET_VERSION = "20261205";
+  const ASSET_VERSION = "20261205c";
 
   const TABS = {
     tips: {
@@ -143,7 +143,6 @@
 
   function setBusy(busy) {
     state.busy = busy;
-    els.form.querySelector(".primary").disabled = busy;
     els.prev.disabled = busy || state.page <= 1;
     els.next.disabled = busy || state.page >= state.pages;
   }
@@ -691,7 +690,7 @@
     return wrap;
   }
 
-  function makeArticle({ title, badges = [], problem, details = [], copyValue }) {
+  function makeArticle({ title, badges = [], problem, details = [], copyValue, simtoModel }) {
     const article = document.createElement("article");
     article.className = "result";
     const top = document.createElement("div");
@@ -722,6 +721,18 @@
     copy.textContent = "Copy";
     copy.addEventListener("click", () => copyText(copyValue, copy));
     actions.append(copy);
+    if (simtoModel) {
+      const simto = document.createElement("button");
+      simto.type = "button";
+      simto.className = "check-simto";
+      simto.textContent = "Check SimTo";
+      simto.addEventListener("click", () => {
+        els.q.value = simtoModel;
+        state.page = 1;
+        switchTab("simto");
+      });
+      actions.append(simto);
+    }
 
     article.append(top, problemText, detailsEl, actions);
     return article;
@@ -968,6 +979,7 @@
           ["Tip metadata", `RecordID ${row.RecordID}${row.TipSer ? ` · TipSer ${row.TipSer}` : ""}`],
         ],
         copyValue: formatTip(row),
+        simtoModel: row.MODEL || "",
       }));
     }
   }
@@ -1013,18 +1025,21 @@
         event.stopPropagation();
         copyText(formatTip(row), copy);
       });
-      const simto = document.createElement("button");
-      simto.type = "button";
-      simto.className = "check-simto";
-      simto.textContent = "Check SimTo";
-      simto.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        els.q.value = row.MODEL || "";
-        state.page = 1;
-        switchTab("simto");
-      });
-      actions.append(copy, simto);
+      actions.append(copy);
+      if (row.MODEL) {
+        const simto = document.createElement("button");
+        simto.type = "button";
+        simto.className = "check-simto";
+        simto.textContent = "Check SimTo";
+        simto.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          els.q.value = row.MODEL;
+          state.page = 1;
+          switchTab("simto");
+        });
+        actions.append(simto);
+      }
       body.append(actions);
 
       details.append(summary, body);
@@ -1246,10 +1261,18 @@
   function bindSearch() {
     els.form.addEventListener("submit", (event) => {
       event.preventDefault();
+      window.clearTimeout(debounceTimer);
       state.page = 1;
       runSearch();
     });
     els.q.addEventListener("input", scheduleSearch);
+    els.q.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      window.clearTimeout(debounceTimer);
+      state.page = 1;
+      runSearch();
+    });
     els.brand.addEventListener("change", async () => {
       if (state.tab !== "tips") return;
       state.page = 1;

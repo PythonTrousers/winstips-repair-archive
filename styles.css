@@ -188,23 +188,15 @@ button {
   cursor: pointer;
 }
 
-.primary, .ghost, .pager button, .copy {
+.ghost, .pager button, .copy {
   border-radius: 10px;
   border: 1px solid transparent;
   font-weight: 700;
   transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
 }
 
-.primary {
-  min-width: 112px;
-  background: var(--brand);
-  color: #fff;
-  padding: 0 20px;
-}
-
-.primary:hover { background: var(--brand-dark); }
-.primary:active, .copy:active { transform: translateY(1px); }
-.primary:disabled, .pager button:disabled { opacity: 0.5; cursor: wait; }
+.copy:active { transform: translateY(1px); }
+.pager button:disabled { opacity: 0.5; cursor: wait; }
 
 .filter-row {
   display: flex;
@@ -645,7 +637,9 @@ summary {
 
 .result-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 10px;
 }
 
@@ -746,7 +740,6 @@ summary {
   .downloads { width: 100%; flex-direction: row; flex-wrap: wrap; }
   .downloads a { flex: 1; min-width: 150px; }
   .search-row { flex-direction: column; }
-  .primary { height: 47px; }
   .power-toggle { width: 100%; height: 47px; }
   .filter-row label { min-width: 100%; }
   .filter-field { min-width: 100%; }
