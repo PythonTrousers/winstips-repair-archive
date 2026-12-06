@@ -1,78 +1,44 @@
 # WinSTIPS Vintage Electronics Repair Archive
 
-**Vintage Electronics Repair (TV, VCR, Audio, Monitor, Camcorder, etc.)**
+**[Launch the Live Search App](https://pythontrousers.github.io/winstips-repair-archive/)** | **[Download Raw CSV & SQLite Files (Internet Archive)](https://archive.org/details/winstips-electronics-repair-archive)**
 
-**Original creator:** WinSTIPS was created and published by **Paul Gendreau** and
-**Service Software** ([ServiceSoftware.com](https://www.servicesoftware.com)). This is
-an independent, non-commercial preservation archive and is not affiliated with
-Service Software. Thanks also to the thousands of bench technicians whose repair
-knowledge built this resource.
+A free, ad-free, zero-install web archive preserving the repair databases from the defunct **WinSTIPS** software (*Service Software*). Everything runs client-side in your browser using SQLite FTS5 over HTTP Range requests (`sql.js-httpvfs`)—no logins, no paywalls, and no software installation required.
 
-## About This Web Archive
+---
 
-This repository is the static, client-side search front end for the WinSTIPS
-community archive. It provides full-text search across **221,206 archived repair
-tips** for TV, VCR, projection/LCD/plasma, monitor, audio, camcorder, and related
-vintage electronics.
+## What's Inside (4 Searchable Tabs)
 
-The search app has four tabs:
+* **Repair Tips (KDTV) — 221,206 tips** across 998 brands and 124 equipment types:
+  * TV (105,673) | VCR (34,098) | Projection TV (26,100) | Monitor (12,955)
+  * LCD (9,454) | TV/VCR Combos (6,244) | Audio (5,811) | Plasma (4,247)
+  * Camcorder/Camera (3,190) | DLP (2,015) | LED (1,688) | Microwave (675) + more
+* **Part Cross-Ref (ECG) — 305,760 rows:** Philips ECG semiconductor replacement lookup for obsolete transistors, diodes, and ICs.
+* **Sams Manuals — 213,257 rows:** Sams Photofact folder index across 1,063 brands *(model/chassis folder number index only—full schematics are not hosted here)*.
+* **Similar Models (SimTo) — 25,223 rows:** "Similar To" chassis and power-supply cross-reference for finding sibling or rebadged models.
 
-| Tab | Data |
-|---|---|
-| **Repair Tips** | 221,206 archived KDTV repair tips |
-| **Part Cross-Ref (ECG)** | Philips ECG semiconductor cross-reference |
-| **Sams Manuals** | Sams Photofact model/folder index |
-| **Similar Models (SimTo)** | Power-group/model mapping |
+### Search Features
+* **Automatic prefix matching:** Partial model and part numbers match automatically (e.g., `KV-27`, `2SC`, `27F53`).
+* **Exact phrases:** Wrap multi-word symptoms in quotes (e.g., `"no power"`, `"vertical collapse"`).
+* **Browse & Power Search:** Filter by Manufacturer, Equipment Type, and Model, or search specific fields (`Problem`, `Info`, `Solution`).
+* **Shareable links:** Search URLs update with query parameters so you can link directly to results on forums.
 
-Search runs entirely in the browser using SQLite FTS5 through `sql.js-httpvfs`.
-The databases are served in chunks, so only the index pages needed for a query
-are requested.
+---
 
-## Reference Data and Rights
+## What's in This Repository
 
-The bundled reference tables include:
+This repository holds the static web frontend deployed to GitHub Pages:
 
-- the **Philips ECG** semiconductor cross-reference;
-- **only the Howard W. Sams & Co. Sams Photofact model/folder index**;
-- SimTo power-group/model mappings.
+* `index.html` & `app.js` — Single-page search interface and client-side SQLite query engine.
+* `db/` — Pre-indexed, 10 MiB-chunked SQLite databases (`kdtv.sqlite3.*` and lazy-loaded `ref.sqlite3.*`) plus `sql.js-httpvfs` configuration files.
+* `.nojekyll` — Tells GitHub Pages to serve all static assets directly without Jekyll processing.
 
-**No copyrighted Sams manuals or schematics are hosted in this archive.** The
-Sams data is limited to the model/folder index.
+If you want the full, unchunked **UTF-8 CSV** and **SQLite** databases (with verified `SHA256SUMS`) for offline use, grab them from the **[Internet Archive mirror](https://archive.org/details/winstips-electronics-repair-archive)**.
 
-These reference tables are included for historical preservation and research.
-Rights remain with their respective owners.
+---
 
-## Repository Contents
+## Attribution & Preservation Notice
 
-| Path | Purpose |
-|---|---|
-| `index.html` | Search interface and attribution |
-| `app.js` | Search, tab, pagination, and worker logic |
-| `styles.css` | Responsive desktop/mobile styling |
-| `db/` | Chunked SQLite databases and `sql.js-httpvfs` configs |
-| `vendor/` | Vendored browser SQLite/search runtime |
-| `.nojekyll` | GitHub Pages Jekyll bypass |
-
-## Full Archive and Downloads
-
-The complete CSV/SQLite archive, bonus reference files, and preservation
-documentation are available at:
-
-https://archive.org/download/winstips-electronics-repair-archive
-
-The static app is designed for GitHub Pages and needs a host that supports HTTP
-Range requests. GitHub Pages provides that support.
-
-## Rights-Holder Contact
-
-If Paul Gendreau or any rights holder has questions, requests updates to
-attribution, or wishes to request removal, please open an issue at
-https://github.com/PythonTrousers/winstips-repair-archive/issues or email
-[ryanbrowndesign@gmail.com](mailto:ryanbrowndesign@gmail.com). A GitHub account is
-not required to use email.
-
-## Preservation Notice
-
-This is an independent, non-commercial, ad-free historical preservation project.
-It is not affiliated with, endorsed by, or sponsored by Service Software or any
-rights holder.
+* **Original Creator:** WinSTIPS was originally created and published by **Paul Gendreau** and **Service Software** (`ServiceSoftware.com`), built on decades of repair tips contributed by bench technicians.
+* **Bundled Reference Data:** Includes archived reference tables from **Philips ECG** and **Howard W. Sams & Co.** (Sams Photofact index).
+* **Non-Commercial Archive:** This is an independent, non-commercial, ad-free historical preservation project with no affiliation with Service Software.
+* **Rights-Holder Contact:** If Paul Gendreau or any rights holder has questions, attribution updates, or a removal request, please open an issue on this repository or email `ryanbrowndesign@gmail.com`.
