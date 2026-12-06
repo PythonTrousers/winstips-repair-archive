@@ -29,8 +29,12 @@ A free, ad-free, zero-install web archive preserving the repair databases from t
 This repository holds the static web frontend deployed to GitHub Pages:
 
 * `index.html` & `app.js` — Single-page search interface and client-side SQLite query engine.
-* `db/` — Pre-indexed, 10 MiB-chunked SQLite databases (`kdtv.sqlite3.*` and lazy-loaded `ref.sqlite3.*`) plus `sql.js-httpvfs` configuration files.
+* `db/` — Pre-indexed, 10 MiB-chunked SQLite databases (`kdtv_v2.sqlite3.*` and lazy-loaded `ref_v2.sqlite3.*`) plus `sql.js-httpvfs` configuration files.
 * `.nojekyll` — Tells GitHub Pages to serve all static assets directly without Jekyll processing.
+
+Static assets are versioned with `?v=20261205`, and database chunks use the
+`_v2` filename prefix so browsers and the GitHub Pages CDN cannot combine stale
+cached range responses with a newer database.
 
 If you want the full, unchunked **UTF-8 CSV** and **SQLite** databases (with verified `SHA256SUMS`) for offline use, grab them from the **[Internet Archive mirror](https://archive.org/details/winstips-electronics-repair-archive)**.
 

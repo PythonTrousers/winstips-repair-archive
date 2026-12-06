@@ -3,6 +3,6 @@
   "requestChunkSize": 65536,
   "databaseLengthBytes": 61788160,
   "serverChunkSize": 10485760,
-  "urlPrefix": "ref.sqlite3.",
+  "urlPrefix": "ref_v2.sqlite3.",
   "suffixLength": 3
 }

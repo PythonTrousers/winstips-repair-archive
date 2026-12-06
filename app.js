@@ -2,6 +2,7 @@
   "use strict";
 
   const PAGE_SIZE = 20;
+  const ASSET_VERSION = "20261205";
 
   const TABS = {
     tips: {
@@ -209,7 +210,7 @@
     );
   }
 
-  function buildTipsFts(q, problem, info, solution) {
+  function buildTipsFts(q, problem, info, solution, brand, type, model) {
     const parts = [];
     const main = buildFtsQuery(q);
     if (main) parts.push(main);
@@ -220,7 +221,22 @@
     // The database column is FixALL; the UI labels it Solution.
     const solutionQuery = buildFtsQuery(solution);
     if (solutionQuery) parts.push(`FixALL : (${solutionQuery})`);
-    return parts.join(" AND ");
+
+    if (!parts.length) return "";
+    const textQuery = `(${parts.join(" AND ")})`;
+
+    // When a text query exists, pre-filter the FTS candidate set with the
+    // selected browse columns too. The exact SQL filters below remain the
+    // authority; these only avoid scanning the whole FTS index for a narrow
+    // model query. An exact row always contains all of its own tokens.
+    const filterParts = [];
+    const brandQuery = buildFtsQuery(brand);
+    if (brandQuery) filterParts.push(`MANU : (${brandQuery})`);
+    const typeQuery = buildFtsQuery(type);
+    if (typeQuery) filterParts.push(`TYPE : (${typeQuery})`);
+    const modelQuery = buildFtsQuery(model);
+    if (modelQuery) filterParts.push(`MODEL : (${modelQuery})`);
+    return [textQuery, ...filterParts].join(" AND ");
   }
 
   function setPowerOpen(open) {
@@ -327,7 +343,7 @@
     if (state.ref) return state.ref;
     if (!state.refPromise) {
       setStatus("Loading reference index…");
-      state.refPromise = createDb("db/ref_config.json")
+      state.refPromise = createDb(`db/ref_config.json?v=${ASSET_VERSION}`)
         .then(({ db, worker }) => {
           state.ref = db;
           state.refWorker = worker;
@@ -563,11 +579,14 @@
   }
 
   async function queryTips(q, brand, type, model, problem, info, solution) {
-    const fts = buildTipsFts(q, problem, info, solution);
+    const fts = buildTipsFts(q, problem, info, solution, brand, type, model);
     if ((q.trim() || problem.trim() || info.trim() || solution.trim()) && !fts) {
       return { total: 0, pages: 1, page: 1, rows: [] };
     }
-    const from = fts ? "kdtv_fts JOIN kdtv k ON k.RecordID = kdtv_fts.rowid" : "kdtv k";
+    // Keep the FTS5 MATCH on the outer side of the join. The previous
+    // `JOIN` allowed SQLite to probe kdtv_fts with `rowid = ?` + MATCH,
+    // which triggers the sql-wasm FTS5 inner-loop failure.
+    const from = fts ? "kdtv_fts CROSS JOIN kdtv k ON k.RecordID = kdtv_fts.rowid" : "kdtv k";
     const where = [];
     const params = [];
     if (fts) { where.push("kdtv_fts MATCH ?"); params.push(fts); }
@@ -1004,8 +1023,8 @@
       state.page = 1;
       state.model = "";
       els.model.value = "";
-      runSearch();
       await loadModels({ selected: "" });
+      runSearch();
     });
     els.type.addEventListener("change", async () => {
       if (state.tab !== "tips") return;
@@ -1055,7 +1074,7 @@
 
   async function init() {
     try {
-      const kd = await createDb("db/config.json");
+      const kd = await createDb(`db/config.json?v=${ASSET_VERSION}`);
       state.kdtv = kd.db;
       state.kdtvWorker = kd.worker;
       await populateFilters();
